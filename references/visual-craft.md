@@ -64,11 +64,11 @@
 
 连贯原则反对的是**无关**的音乐与趣闻，不是所有声音。默认：
 
-- 低音量背景音乐（旁白期间比人声低约 18–25 dB 并闪避），风格与画面一致；用户明确不要时关闭。
+- 背景音乐只用用户提供的指定曲目。本机默认源文件为 `/Users/hexin.han/Movies/music/tech-background-music.mp3`，可复用当前项目中确认是同一曲目的副本。指定文件不可用或用户要求无配乐时留空。有配乐时保持低音量，旁白期间比人声低约 18–25 dB 并闪避。
 - 按动作选择少量同风格音色：状态提示、运动质感、鼠标/键盘/表盘等拟音可分别承担作用；数量服从实际镜头，不限制为 3–5 种。时点、尾音和密度见 [motion-and-sound.md](motion-and-sound.md)。
-- 高潮/结论前用音乐短暂停顿或降低制造注意力。
+- 有配乐时，高潮或结论前可短暂停顿或降低音量。
 
-实现：在 `project.json` 加 `"music": {"file": "assets/bgm.mp3", "gain_db": -22, "duck": true}`，`render_project.py --mode final` 会循环、压低并在旁白处闪避。音乐素材须有合法授权并记录来源；无可用素材时说明缺口，不自行生成冒充成品。
+把指定文件复制到项目的 `assets/`，在 `project.json` 配置 `"music": {"file": "assets/tech-background-music.mp3", "gain_db": -22, "duck": true}`，并登记来源与许可。Manim 用 `render_project.py --mode final` 混入配乐、压低音量并在旁白处闪避。
 
 ## 8. 先找对标片
 

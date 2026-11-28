@@ -35,8 +35,8 @@ metadata:
 新片完成导演阐述后、详细分镜与制作前，按 [visual-research.md](references/visual-research.md) 完成下面适用的步骤。已有明确风格、素材或只做局部修订时，复用已确认的内容，按当前缺口补充。
 
 1. **定视觉方向。** 继承已有的频道规范与用户指定风格。需要探索新风格时，围绕同一个关键镜头提出 2–3 套方向，给参考片段、各自能解决的画面问题和推荐理由。进入画面设计时，可用这个镜头的静态样张比较方向。
-2. **用粗分镜列素材需求。** 标出关键镜头的初态、动作与结果，优先复用本期项目内的素材或自行制作、录制。粗分镜仍有缺口时，再按镜头查找外部素材或请用户提供。优先准备决定机制能否讲清的素材。
-3. **找候选并归档选定素材。** 为外部候选提供条目链接、预览、建议用在哪一镜和许可信息。需要用户确认的选择先给候选，确认后归档。用户已委托选择的素材可直接准备。风格参考记录在视觉笔记或项目的 `references/`，实际采用的文件归入 `$PROJECT/assets/` 或项目内已有素材目录，并记录到 `asset-manifest.md` 或已有素材表。
+2. **用粗分镜列素材需求。** 标出关键镜头的初态、动作与结果，优先复用本期项目内的素材或自行制作、录制。视觉素材仍有缺口时，再按镜头查找外部视觉素材或请用户提供。优先准备决定机制能否讲清的素材。
+3. **找候选并归档选定素材。** 为外部视觉素材候选提供条目链接、预览、建议用在哪一镜和许可信息。需要用户确认的选择先给候选，确认后归档。用户已委托选择的素材可直接准备。风格参考记录在视觉笔记或项目的 `references/`，实际采用的文件归入 `$PROJECT/assets/` 或项目内已有素材目录，并记录到 `asset-manifest.md` 或已有素材表。
 4. **交接给详细分镜。** 会影响镜头设计或机制表达的素材先验证可用性，其余素材可随详细分镜按需补齐。整理选定或推荐的方向、关键镜头、素材本地路径及待确认或仍缺的条目。只做前期策划时，到此交付策划与在授权范围内准备好的素材，停在动画代码、动态预演与渲染前。用户要求先确认时，确认后再推进依赖该决定的制作。
 
 ### 复杂视频的制作顺序
@@ -59,7 +59,7 @@ metadata:
 3. **文字预算**：字幕 1 层 + 可选短标题（≤12 字）+ 贴身对象标签；不加副标题、横幅、图注；章节导航与页码默认关闭。
 4. **运镜与转场**：对象真正执行读取、传递、等待等操作；保留身份与去向。整页缩放不能代替机制，运动连续性按 [motion-and-sound.md](references/motion-and-sound.md) 检查。
 5. **节奏**：每镜标快/中/慢，高潮前留白、高潮放慢；避免连续同档。
-6. **声音**：默认低音量背景音乐。先标出需要听觉提示的动作或状态变化，再按[声音分工](references/motion-and-sound.md#声音也有动作分工)安排音效，普通移动和讲解可留白。优先试听[项目内音效](references/motion-and-sound.md#项目内音效)，也可查[可商用音效来源](references/motion-and-sound.md#可商用的外部音效)与[剪映音色参考](references/motion-and-sound.md#剪映音色参考)，按实际授权选用。用户要求关闭音效时尊重其选择。
+6. **声音**：[背景音乐](references/visual-craft.md#7-声音设计默认开启)只用用户提供的指定配乐，在项目 `project.json` 的 `music.file` 配置并压低音量。指定文件缺失或用户要求无配乐时留空。先标出需要听觉提示的动作或状态变化，再按[声音分工](references/motion-and-sound.md#声音也有动作分工)安排[项目内音效](references/motion-and-sound.md#项目内音效)。普通移动和讲解可留白，用户要求关闭音效时沿用其选择。
 
 分镜表格式、镜头语言、构图、字幕、动效规范见 [directing.md](references/directing.md)；风格与引擎见 [visual-styles.md](references/visual-styles.md)、[engine-choice.md](references/engine-choice.md)。无既选风格且本轮包含画面设计的新片，用同一关键镜头的 2–3 张静态样张供选择。
 
@@ -69,7 +69,7 @@ metadata:
 - 讲稿先读顺：主语明确、问答相接、意群完整，不强制“你/我们”。术语读法写在 `tts_text`/`pronunciations`；英文词连同前后整句试听，避免孤立拼词、拖尾与重复起音。
 - 新制带配音工程在 `project.json` 设置 `"narration_tempo": 1.5`。本轮 `--speed` 优先，其次工程语速，旧工程缺省时沿用声音 profile 的有效语速。局部返工用 `--only`，已锁定 WAV 优先复用。配置、缓存与局部试听见 [voice-profiles.md](references/voice-profiles.md#旁白语速与局部重做)。
 - `python3 "$SKILL/scripts/synthesize.py" "$PROJECT" [--profile ID] [--speed RATE] [--only CUE...] [--dry-run]`
-- 音质问题见 [audio-repair.md](references/audio-repair.md)、[audio-and-review.md](references/audio-and-review.md)、[voice-profiles.md](references/voice-profiles.md)、[voice-mobile.md](references/voice-mobile.md)。
+- 读音、试听、选段锁定和音质排查见[配音试听与修复](references/audio-repair.md)。音色条件见[音色配置](references/voice-profiles.md)，母带与外放复查见[手机人声方案](references/voice-mobile.md)。
 
 ## 5. 实现与预演
 

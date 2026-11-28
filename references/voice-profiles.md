@@ -9,6 +9,8 @@
 3. 使用 `resolve <id>` 验证参考哈希、文字和本地 Base 模型。需要本机运行参数时可加 `--output "$PROJECT/.local/voice-profile.json"`。这个解析文件包含本机路径，不能打进源码包。
 4. 在工程中记录 `voice_profile.id`、`reference_sha256`、`profile_fingerprint` 与实际采用的生成/后处理条件。这些记录不能替代音频本身的哈希和听感验收。
 
+已有指定音频时优先复用。使用其他 TTS 后端时，先查现有运行环境和该后端实际支持的声音，凭据从本机环境或已有安全配置读取。
+
 切换名称只改变后续生成条件，不会把已存在的音频变成新音色。保留已认可的录音，在新目录生成所选声音的片段，重测字幕与动画时间；不改写已有锁定哈希以掩盖覆盖。不重复询问已明确的音色选择。
 
 本机常用名称可使用 `my-voice-lively`（个人明快版）和 `ono-anna`（固定参考的候选音色）。它们是否可用、哪个默认，以本机注册文件为准；不要把某个用户的选择变成其他机器的默认。
@@ -64,7 +66,7 @@ wavs, sr = model.generate_voice_clone(
 
 `processing.sentence_ending=exclamation` 表示把该句结束的句号换成感叹号来尝试引导韵律，不添加“开心地说”等会被读出的指令；屏幕字幕可保留原来的标点。`pitch_semitones=0` 表示不变调。
 
-Base 不支持 CustomVoice 的 `speaker` / `instruct` 方式。候选名称为 Ono_Anna 时，注册层仍可使用用户选中的 Ono_Anna 录音作为 Base 的固定参考；不要悄悄退回逐句独立 CustomVoice 生成。参考一致能固定条件，不能保证听感必然一致。
+Base 不支持 CustomVoice 的 `speaker` / `instruct` 方式。候选名称为 Ono_Anna 时，注册层仍可使用用户选中的 Ono_Anna 录音作为 Base 的固定参考；不要悄悄退回逐句独立 CustomVoice 生成。参考录音与对应文字用于固定生成条件。即便 seed 相同，也按实际片段复听语调、节奏和衔接。
 
 缓存键包含 profile_fingerprint、实际口播文本、随机种子及其他生成参数。项目记录声音来源；用户认可的具体片段仍用 locked_sha256 锁定并直接复用。已有批准文件的正文不因标点策略被静默修改或重新生成。
 

@@ -74,7 +74,7 @@ def draw_example(ctx):
 
 ## 音乐与音效
 
-- BGM 可选：在 project.json 写 `music.file`（相对路径）、`gain_db`（默认 -22）、`duck`（默认 true）。`render_project.py --mode final` 会循环、压低并在旁白时侧链闪避，最后统一响度。BGM 需用户提供或确认版权。
+- 背景音乐采用用户提供的指定曲目，文件位置和混音参数见[声音设计](visual-craft.md#7-声音设计默认开启)。
 - 音效（数据包到达、成功、错误）用 Manim `self.add_sound(path, gain=-12)` 在动作的语义节点触发，不要每个动作都加。
 - 音乐与音效不能替代听感验收；仍需用户实际听过。
 

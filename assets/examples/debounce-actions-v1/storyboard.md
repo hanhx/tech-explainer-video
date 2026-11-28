@@ -18,3 +18,16 @@
 | 25–28 | 发出最新输入 | 新请求进入服务端；此前请求保留，分层减弱其视觉权重 | 飞行与落点，计时停止 | 完成这一机制，不扩写节流课程 |
 
 画面与声音共用 KEY/SEND 事件；无真实网络请求。单个视觉状态序列不能证明生产搜索系统性能。
+
+## 复现样段
+
+使用已有的 Pillow、NumPy 和 FFmpeg 环境。`$PROJECT` 指向一个尚未创建的样段目录。
+
+```sh
+cp -R "$SKILL/assets/examples/debounce-actions-v1" "$PROJECT"
+"$PY" "$SKILL/scripts/pillow_engine.py" "$PROJECT" --draft
+"$PY" "$SKILL/scripts/contact_sheet.py" "$PROJECT/out/draft.mp4" \
+  --timeline "$PROJECT/out/actual-timeline.json" --output "$PROJECT/out/contact.png" --at-events
+```
+
+上面的命令生成低帧率预演和接触表。检查原生 60 fps 运动时，去掉渲染命令的 `--draft`。
