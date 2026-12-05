@@ -65,7 +65,7 @@ ctx.sfx(arrival, 'motion_land', 0.5)
 
 先试听本期项目已有的音效。缺少合适音色时，用用户提供的素材、下方随附的音效或本地合成补齐，也可以留白。选中的新增音效转成单条 WAV，归入项目根目录的 `sfx/`。素材清单用项目相对路径，例如 `sfx/card_seat.wav`，并记录来源与许可。
 
-Skill 附带用户提供的[动作音效合集](../assets/sfx/music.mp3)和下表中的 11 条独立 WAV。选用的 WAV 归入本期 `sfx/` 后，可以按文件名调用，例如 `ctx.sfx(arrival, '01-soft-pop', 0.5)`。源音频的发布许可尚未登记。
+Skill 附带用户提供的[动作音效合集](../assets/sfx/music.mp3)、[常用动作音效包](../assets/sfx/sfx-pack-20261204.mp3)和下表中的 16 条独立 WAV。选用的 WAV 归入本期 `sfx/` 后，可以按文件名调用，例如 `ctx.sfx(arrival, '01-soft-pop', 0.5)`。源音频的发布许可尚未登记。
 
 | 可见事件 | 可试听的音色 | 摆放时点 |
 | --- | --- | --- |
@@ -75,8 +75,9 @@ Skill 附带用户提供的[动作音效合集](../assets/sfx/music.mp3)和下�
 | 进度递增、信号升高或揭晓前逐步聚焦 | [阶梯式上扬](../assets/sfx/06-stepped-rise.wav)、[连续上扬](../assets/sfx/09-bending-rise.wav) | 在变化开始时进入，随增长推进，关键结果出现时收束 |
 | 关键结果显现或校验完成 | [叠音提示](../assets/sfx/03-layered-chime.wav)、[亮尾提示](../assets/sfx/11-shimmer-tail.wav) | 在结果实际成立时进入，给尾音留出空间 |
 | 频率、能量或对象状态发生可见弯折 | [音高弯折](../assets/sfx/10-pitch-bend.wav) | 将音高变化与状态轨迹同步，先确认音色适合该场景 |
+| 流畅转场、快速划过、数字滚动与警示提示（48 kHz 立体声补充包） | [流畅转场](../assets/sfx/whoosh_smooth.wav)（0.74s）、[短促扫风](../assets/sfx/whoosh_fast.wav)（0.36s）、[数字滚动](../assets/sfx/counter_click.wav)（0.84s）、[警示叮](../assets/sfx/alert_ding.wav)（0.88s）、[柔和提示](../assets/sfx/ping_soft.wav)（0.64s） | 已校准起止零点和峰值音量，适合数字递增、滑杆擦除和卡片入场 |
 
-按实际起音或主瞬态对齐画面。WAV 有前导时可提前摆放或先裁前导。局部试听要带上相邻旁白，听清关键词和动作先后再定增益。
+按实际起音或主瞬态对齐画面。WAV 有前导时可提前摆放或先裁前导；用 `ffmpeg` 裁片并叠加 `afade` 时，把 `-ss` 放在 `-i` 之前（input seek），避免滤镜按原文件时间戳判定而把后段静音。局部试听要带上相邻旁白，听清关键词和动作先后再定增益。
 
 ### 接进 Pillow 或剪辑工程
 
