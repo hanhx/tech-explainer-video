@@ -127,3 +127,12 @@ python3 "$SKILL/scripts/process_narration.py" source.wav clean-variant.wav
 合成成功后，processing 与 delivery_style 写入新工程的 voice_profile。母带偏好参与声音条件指纹，合成阶段按配置逐句变速、降噪和裁切静音，整轨母带在渲染阶段执行。`render_project.py` 优先项目显式 `audio_mastering`（null 可关闭），否则读取工程内 voice_profile.processing.mastering；不在渲染已有工程时擅自读取本机新默认来重处理它。其他声音未配置时保留原行为。
 
 详见 [手机人声方案](voice-mobile.md)。个人审批记录、媒体位置及录音仍只留在本机配置，不随 Skill 发布。
+
+## 云端可选后端：`minimax-t2a-v2`
+
+除本地 `qwen3-tts-base` 外，本机 `voices.json` 也支持登记 `backend: "minimax-t2a-v2"` 的 MiniMax 云端复刻音色 profile：
+
+- **必填字段**：`backend`（`"minimax-t2a-v2"`）、`model`（如 `"speech-2.8-hd"`）、`voice_id`；可选 `base_url`（默认 `"https://api.minimaxi.com"`）、`secrets_file`（默认与 `voices.json` 同目录的 `secrets.env`）、`api_key_env` / `group_id_env` / `base_url_env`（默认 `MINIMAX_API_KEY` / `MINIMAX_GROUP_ID` / `MINIMAX_BASE_URL`）。
+- **凭证隔离**：API Key 和 GroupId 必须只保存在环境变量或本机 `secrets.env` 中，严禁写入 `voices.json`、`project.json` 或源码包。
+- **语速配合**：如果云端音色是用已经提速过的参考音频（如 1.3x）复刻的，profile 应设 `processing.tempo: 1.0`；新建工程使用该音色时不要套用 `narration_tempo: 1.5`（可省略或设为 `1.0`），避免二次叠加加速。
+- **缓存与后处理**：`synthesize.py` 会将云端返回的音频统一转为标准单声道 `pcm_s16le` WAV 存入 `.local/tts-raw/`，继续复用现有缓存键、`--only`、`locked_sha256`、`speech-edge-v1` 与时间轴流水线。

@@ -1,7 +1,8 @@
-"""List or resolve this machine's optional Qwen Base voice profiles.
+"""List or resolve this machine's optional voice profiles (Qwen Base or MiniMax).
 
-This helper validates reference audio and returns synthesis conditions. It does
-not generate speech, change project audio, download models, or update defaults.
+This helper validates voice profile configuration and returns synthesis
+conditions. It does not generate speech, change project audio, download models,
+read secret credentials, or update defaults.
 """
 import argparse
 import hashlib
@@ -48,24 +49,7 @@ def resolve(path,choice=None):
         name=matches[0]
     profile=profiles[name]
     if not isinstance(profile,dict):raise ValueError(f'{name}: expected profile mapping')
-    if profile.get('backend')!='qwen3-tts-base':
-        raise ValueError(f'{name}: this resolver supports qwen3-tts-base references')
-    ref=local_path(profile.get('reference_audio'),f'{name}.reference_audio')
-    if not ref.is_file():raise ValueError(f'{name}: reference audio missing: {ref}')
-    digest=hashlib.sha256(ref.read_bytes()).hexdigest()
-    if digest!=profile.get('reference_sha256'):
-        raise ValueError(f'{name}: reference_sha256 mismatch; selected reference changed')
-    transcript=profile.get('reference_text')
-    if not isinstance(transcript,str) or not transcript.strip():
-        raise ValueError(f'{name}: reference_text is required')
-    runtime=data.get('runtime',{})
-    if not isinstance(runtime,dict):raise ValueError('runtime must be a mapping')
-    python=local_path(runtime.get('python'),'runtime.python')
-    model=local_path(runtime.get('model_path'),'runtime.model_path')
-    if not python.is_file():raise ValueError(f'Missing local TTS interpreter: {python}')
-    if not (model/'config.json').is_file():raise ValueError(f'Missing local Base model: {model}')
-    model_config=json.loads((model/'config.json').read_text())
-    if model_config.get('tts_model_type')!='base':raise ValueError('Configured model is not Qwen Base')
+    backend=profile.get('backend')
     processing=profile.get('processing',{})
     if not isinstance(processing,dict):raise ValueError(f'{name}: processing must be a mapping')
     tempo=processing.get('tempo',1.0)
@@ -78,17 +62,76 @@ def resolve(path,choice=None):
     validate_mastering(processing.get('mastering'))
     settings=profile.get('generation',{})
     if not isinstance(settings,dict):raise ValueError(f'{name}: generation must be a mapping')
-    if 'speaker' in settings or 'instruct' in settings:
-        raise ValueError(f'{name}: Base reference cloning does not use speaker or instruct')
-    conditions=dict(id=name,backend=profile['backend'],model_id=runtime.get('model_id'),
-                    reference_sha256=digest,reference_text=transcript,
-                    generation=settings,processing=processing,default_seed=profile.get('default_seed',1234))
-    if profile.get('delivery_style'):
-        conditions['delivery_style']=profile['delivery_style']
-    fingerprint=hashlib.sha256(json.dumps(conditions,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
-    return dict(**conditions,label=profile.get('label',name),reference_audio=str(ref),
-                runtime={**runtime,'python':str(python),'model_path':str(model)},
-                profile_fingerprint=fingerprint,review_scope=profile.get('review_scope','not recorded'))
+
+    if backend=='qwen3-tts-base':
+        ref=local_path(profile.get('reference_audio'),f'{name}.reference_audio')
+        if not ref.is_file():raise ValueError(f'{name}: reference audio missing: {ref}')
+        digest=hashlib.sha256(ref.read_bytes()).hexdigest()
+        if digest!=profile.get('reference_sha256'):
+            raise ValueError(f'{name}: reference_sha256 mismatch; selected reference changed')
+        transcript=profile.get('reference_text')
+        if not isinstance(transcript,str) or not transcript.strip():
+            raise ValueError(f'{name}: reference_text is required')
+        runtime=data.get('runtime',{})
+        if not isinstance(runtime,dict):raise ValueError('runtime must be a mapping')
+        python=local_path(runtime.get('python'),'runtime.python')
+        model=local_path(runtime.get('model_path'),'runtime.model_path')
+        if not python.is_file():raise ValueError(f'Missing local TTS interpreter: {python}')
+        if not (model/'config.json').is_file():raise ValueError(f'Missing local Base model: {model}')
+        model_config=json.loads((model/'config.json').read_text())
+        if model_config.get('tts_model_type')!='base':raise ValueError('Configured model is not Qwen Base')
+        if 'speaker' in settings or 'instruct' in settings:
+            raise ValueError(f'{name}: Base reference cloning does not use speaker or instruct')
+        conditions=dict(id=name,backend=backend,model_id=runtime.get('model_id'),
+                        reference_sha256=digest,reference_text=transcript,
+                        generation=settings,processing=processing,default_seed=profile.get('default_seed',1234))
+        if profile.get('delivery_style'):
+            conditions['delivery_style']=profile['delivery_style']
+        fingerprint=hashlib.sha256(json.dumps(conditions,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+        return dict(**conditions,label=profile.get('label',name),reference_audio=str(ref),
+                    runtime={**runtime,'python':str(python),'model_path':str(model)},
+                    profile_fingerprint=fingerprint,review_scope=profile.get('review_scope','not recorded'))
+
+    if backend=='minimax-t2a-v2':
+        voice_id=profile.get('voice_id')
+        model=profile.get('model')
+        if not isinstance(voice_id,str) or not voice_id.strip():
+            raise ValueError(f'{name}: voice_id is required')
+        if not isinstance(model,str) or not model.strip():
+            raise ValueError(f'{name}: model is required')
+        base_url=(profile.get('base_url') or 'https://api.minimaxi.com').strip().rstrip('/')
+        if not isinstance(base_url,str) or not base_url.startswith('https://'):
+            raise ValueError(f'{name}: base_url must start with https://')
+        api_key_env=profile.get('api_key_env') or 'MINIMAX_API_KEY'
+        group_id_env=profile.get('group_id_env') or 'MINIMAX_GROUP_ID'
+        base_url_env=profile.get('base_url_env') or 'MINIMAX_BASE_URL'
+        for env_label,env_val in (('api_key_env',api_key_env),('group_id_env',group_id_env),('base_url_env',base_url_env)):
+            if not isinstance(env_val,str) or not env_val.strip():
+                raise ValueError(f'{name}: {env_label} must be a non-empty string')
+        secrets_raw=profile.get('secrets_file')
+        secrets_path=local_path(secrets_raw,f'{name}.secrets_file') if secrets_raw else Path(path).expanduser().resolve().parent/'secrets.env'
+        ref=local_path(profile['reference_audio'],f'{name}.reference_audio') if profile.get('reference_audio') else None
+        ref_sha=profile.get('reference_sha256')
+        if ref is not None and ref_sha is not None:
+            if not ref.is_file():raise ValueError(f'{name}: reference audio missing: {ref}')
+            if hashlib.sha256(ref.read_bytes()).hexdigest()!=ref_sha:
+                raise ValueError(f'{name}: reference_sha256 mismatch; selected reference changed')
+        conditions=dict(id=name,backend=backend,model=model,voice_id=voice_id,
+                        generation=settings,processing=processing,default_seed=profile.get('default_seed',1234))
+        if profile.get('delivery_style'):
+            conditions['delivery_style']=profile['delivery_style']
+        if ref_sha:
+            conditions['reference_sha256']=ref_sha
+        fingerprint=hashlib.sha256(json.dumps(conditions,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+        resolved=dict(**conditions,label=profile.get('label',name),base_url=base_url,
+                      api_key_env=api_key_env,group_id_env=group_id_env,base_url_env=base_url_env,
+                      secrets_file=str(secrets_path),profile_fingerprint=fingerprint,
+                      review_scope=profile.get('review_scope','not recorded'))
+        if ref is not None:
+            resolved['reference_audio']=str(ref)
+        return resolved
+
+    raise ValueError(f'{name}: unsupported voice backend: {backend}')
 
 
 def main():

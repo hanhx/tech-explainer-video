@@ -1,9 +1,9 @@
-"""Generate per-cue narration for project.json with a registered local Qwen3-TTS voice.
+"""Generate per-cue narration for project.json with a registered voice profile.
 
-Controller mode (any python3): resolves voice profiles, plans cache keys, skips
-locked or already-present audio, then launches the profile's own TTS interpreter
-in worker mode. It never downloads models, never overwrites a locked file and
-never edits spoken_text / subtitle.
+Controller mode (any python3): resolves voice profiles (local Qwen3-TTS Base or
+cloud MiniMax T2A v2), plans cache keys, skips locked or already-present audio,
+then invokes the configured backend. It never downloads models, never overwrites
+a locked file and never edits spoken_text / subtitle.
 
   python3 synthesize.py PROJECT_DIR [--profile ID] [--speed RATE] [--only CUE_ID ...] [--dry-run]
 
@@ -27,6 +27,9 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
 import wave
 
 HERE = Path(__file__).resolve().parent
@@ -48,11 +51,16 @@ def validate_speed(value):
 
 
 def raw_key(profile, text, seed):
-    conditions = {k: profile[k] for k in ('backend', 'model_id', 'reference_sha256', 'reference_text', 'generation')}
-    runtime = profile['runtime']
-    conditions['runtime'] = {k: runtime[k] for k in ('model_path', 'device', 'dtype', 'attn_implementation')
-                             if k in runtime}
-    return cache_key(dict(**conditions, text=text, seed=seed))
+    if profile['backend'] == 'qwen3-tts-base':
+        conditions = {k: profile[k] for k in ('backend', 'model_id', 'reference_sha256', 'reference_text', 'generation')}
+        runtime = profile['runtime']
+        conditions['runtime'] = {k: runtime[k] for k in ('model_path', 'device', 'dtype', 'attn_implementation')
+                                 if k in runtime}
+        return cache_key(dict(**conditions, text=text, seed=seed))
+    if profile['backend'] == 'minimax-t2a-v2':
+        conditions = {k: profile[k] for k in ('backend', 'model', 'voice_id', 'generation')}
+        return cache_key(dict(**conditions, text=text, seed=seed))
+    raise ValueError(f'Unsupported backend for raw_key: {profile["backend"]}')
 
 
 def spoken_input(cue, profile, pronunciations=None):
@@ -167,6 +175,116 @@ def prepare_narration(raw, staging, processing):
     return source, meta
 
 
+def load_env_file(path):
+    if not path:
+        return {}
+    env_path = Path(path).expanduser()
+    if not env_path.is_file():
+        return {}
+    values = {}
+    for raw_line in env_path.read_text(encoding='utf-8').splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith('#') or '=' not in line:
+            continue
+        key, val = line.split('=', 1)
+        key, val = key.strip(), val.strip()
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+            val = val[1:-1]
+        values[key] = val
+    return values
+
+
+def synthesize_minimax(prof, root, jobs):
+    env_file = load_env_file(prof.get('secrets_file'))
+    api_key = (os.environ.get(prof['api_key_env']) or env_file.get(prof['api_key_env'], '')).strip()
+    if not api_key:
+        raise ValueError(
+            f'Missing {prof["api_key_env"]}; set it in environment or {prof.get("secrets_file")}'
+        )
+    group_id = (os.environ.get(prof['group_id_env']) or env_file.get(prof['group_id_env'], '')).strip()
+    base_url = (os.environ.get(prof['base_url_env']) or env_file.get(prof['base_url_env']) or prof['base_url']).strip().rstrip('/')
+    if not base_url.startswith('https://'):
+        raise ValueError(f'MiniMax base_url must start with https://, got {base_url}')
+
+    url = f'{base_url}/v1/t2a_v2'
+    if group_id:
+        url += f'?GroupId={urllib.parse.quote(group_id)}'
+
+    gen = dict(prof.get('generation', {}))
+    fmt = gen.get('format', 'mp3')
+    sample_rate = int(gen.get('sample_rate', 32000))
+    bitrate = int(gen.get('bitrate', 256000))
+    voice_setting = {
+        'voice_id': prof['voice_id'],
+        'speed': float(gen.get('speed', 1.0)),
+        'vol': float(gen.get('vol', 1.0)),
+        'pitch': int(gen.get('pitch', 0)),
+    }
+    if gen.get('emotion'):
+        voice_setting['emotion'] = gen['emotion']
+
+    for job in jobs:
+        payload = {
+            'model': prof['model'],
+            'text': job['text'],
+            'stream': False,
+            'language_boost': gen.get('language_boost', 'auto'),
+            'output_format': 'hex',
+            'voice_setting': voice_setting,
+            'audio_setting': {
+                'sample_rate': sample_rate,
+                'bitrate': bitrate,
+                'format': fmt,
+                'channel': 1,
+            },
+        }
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload, ensure_ascii=False).encode('utf-8'),
+            method='POST',
+            headers={
+                'Authorization': f'Bearer {api_key}',
+                'Content-Type': 'application/json',
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                body = json.loads(resp.read().decode('utf-8'))
+        except urllib.error.HTTPError as err:
+            err_text = err.read().decode('utf-8', errors='replace')[:400]
+            raise ValueError(f'{job["cue"]}: MiniMax HTTP {err.code}: {err_text}') from err
+        except urllib.error.URLError as err:
+            raise ValueError(f'{job["cue"]}: MiniMax connection error: {err.reason}') from err
+
+        base_resp = body.get('base_resp') or {}
+        if base_resp.get('status_code', 0) != 0:
+            raise ValueError(
+                f'{job["cue"]}: MiniMax API error {base_resp.get("status_code")}: {base_resp.get("status_msg")}'
+            )
+        hex_audio = (body.get('data') or {}).get('audio')
+        if not hex_audio:
+            raise ValueError(f'{job["cue"]}: MiniMax response missing data.audio')
+        raw_bytes = bytes.fromhex(hex_audio)
+
+        out = root / job['out']
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=out.parent) as temp:
+            temp_dir = Path(temp)
+            src = temp_dir / f'src.{fmt}'
+            part = temp_dir / out.name
+            src.write_bytes(raw_bytes)
+            subprocess.run(
+                ['ffmpeg', '-y', '-v', 'error', '-i', str(src),
+                 '-ac', '1', '-ar', str(sample_rate), '-c:a', 'pcm_s16le', str(part)],
+                check=True,
+            )
+            raw_audio_ready(part, job['cue'])
+            part.replace(out)
+        with wave.open(str(out), 'rb') as audio:
+            dur = audio.getnframes() / audio.getframerate()
+        print(f'  {job["cue"]}: {dur:.2f}s', flush=True)
+
+
 def controller(args):
     root = args.project.resolve()
     data, project_path, profiles, jobs = plan(root, args)
@@ -193,15 +311,21 @@ def controller(args):
         prof = next(p for p in profiles.values() if p['id'] == pid)
         missing = [{**j, 'out': j['raw']} for j in batch if not j['raw_ready']]
         if missing:
-            with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as fh:
-                json.dump(dict(profile=prof, root=str(root), jobs=missing), fh, ensure_ascii=False)
             print(f'Generating {len(missing)} cue(s) with {pid} ...', flush=True)
-            try:
-                subprocess.run([prof['runtime']['python'], '-I', str(Path(__file__).resolve()), '--worker', fh.name],
-                               check=True)
+            if prof['backend'] == 'qwen3-tts-base':
+                with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as fh:
+                    json.dump(dict(profile=prof, root=str(root), jobs=missing), fh, ensure_ascii=False)
+                try:
+                    subprocess.run([prof['runtime']['python'], '-I', str(Path(__file__).resolve()), '--worker', fh.name],
+                                   check=True)
+                    generated += len(missing)
+                finally:
+                    os.unlink(fh.name)
+            elif prof['backend'] == 'minimax-t2a-v2':
+                synthesize_minimax(prof, root, missing)
                 generated += len(missing)
-            finally:
-                os.unlink(fh.name)
+            else:
+                raise ValueError(f'Unsupported backend: {prof["backend"]}')
         for j in batch:
             out = root / j['out']
             raw = root / j['raw']
@@ -234,11 +358,13 @@ def controller(args):
     voices = sorted({j['profile'] for j in jobs})
     if len(voices) == 1 and not args.only:
         prof = next(p for p in profiles.values() if p['id'] == voices[0])
-        data['voice_profile'] = dict(id=prof['id'], reference_sha256=prof['reference_sha256'],
-                                     profile_fingerprint=prof['profile_fingerprint'],
-                                     processing=prof.get('processing', {}))
-        if prof.get('delivery_style'):
-            data['voice_profile']['delivery_style'] = prof['delivery_style']
+        vp = dict(id=prof['id'], backend=prof['backend'],
+                  profile_fingerprint=prof['profile_fingerprint'],
+                  processing=prof.get('processing', {}))
+        for opt_key in ('reference_sha256', 'voice_id', 'model', 'delivery_style'):
+            if prof.get(opt_key):
+                vp[opt_key] = prof[opt_key]
+        data['voice_profile'] = vp
     if data != original:
         with tempfile.TemporaryDirectory(dir=root) as temp:
             tmp = Path(temp) / project_path.name

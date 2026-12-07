@@ -67,7 +67,7 @@ metadata:
 
 - 声音优先级：本轮指定 > 工程 `voice_profile.id` > 本机默认。`scripts/voice_profiles.py list` 查登记声音；没有声音时做静音预演并说明缺口，不静默换系统音色。
 - 讲稿先读顺：主语明确、问答相接、意群完整，不强制“你/我们”。术语读法写在 `tts_text`/`pronunciations`；英文词连同前后整句试听，避免孤立拼词、拖尾与重复起音。
-- 新制带配音工程在 `project.json` 设置 `"narration_tempo": 1.5`。本轮 `--speed` 优先，其次工程语速，旧工程缺省时沿用声音 profile 的有效语速。局部返工用 `--only`，已锁定 WAV 优先复用。配置、缓存与局部试听见 [voice-profiles.md](references/voice-profiles.md#旁白语速与局部重做)。
+- 新制带配音工程默认省略 `narration_tempo` 以沿用所选声音 profile 的 `processing.tempo`（需要覆盖时再写入 `project.json` 的 `narration_tempo`）。本轮 `--speed` 优先，其次工程 `narration_tempo`，缺省时沿用声音 profile 的有效语速。局部返工用 `--only`，已锁定 WAV 优先复用。配置、缓存与局部试听见 [voice-profiles.md](references/voice-profiles.md#旁白语速与局部重做)。
 - `python3 "$SKILL/scripts/synthesize.py" "$PROJECT" [--profile ID] [--speed RATE] [--only CUE...] [--dry-run]`
 - 读音、试听、选段锁定和音质排查见[配音试听与修复](references/audio-repair.md)。音色条件见[音色配置](references/voice-profiles.md)，母带与外放复查见[手机人声方案](references/voice-mobile.md)。
 
