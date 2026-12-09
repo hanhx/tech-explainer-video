@@ -136,3 +136,12 @@ python3 "$SKILL/scripts/process_narration.py" source.wav clean-variant.wav
 - **凭证隔离**：API Key 和 GroupId 必须只保存在环境变量或本机 `secrets.env` 中，严禁写入 `voices.json`、`project.json` 或源码包。
 - **语速配合**：如果云端音色是用已经提速过的参考音频（如 1.3x）复刻的，profile 应设 `processing.tempo: 1.0`；新建工程使用该音色时不要套用 `narration_tempo: 1.5`（可省略或设为 `1.0`），避免二次叠加加速。
 - **缓存与后处理**：`synthesize.py` 会将云端返回的音频统一转为标准单声道 `pcm_s16le` WAV 存入 `.local/tts-raw/`，继续复用现有缓存键、`--only`、`locked_sha256`、`speech-edge-v1` 与时间轴流水线。
+
+## 免费离线草稿后端：`macos-say`（按需选用）
+
+新工程默认直接采用本机 `default_profile`（如 `my-voice-minimax`）。仅当用户明确要求“先用免费草稿试配、终版再换回”时，才使用本机 `voices.json` 中配置的 `draft_profile`（如 `"draft-say"`，`backend: "macos-say"`，调用系统 `say -v Tingting -r 230`）：
+
+- **字段说明**：`backend: "macos-say"`、`voice`（默认 `"Tingting"`）、`rate`（语速词/分钟，默认 `230`，合法范围 `80–450`）、`sample_rate`（默认 `24000`）。0 费用、0 本机 GPU 占用。
+- **按需切换流程**：
+  1. **草稿/改稿阶段**：用户要求时运行 `synthesize.py "$PROJECT" --profile draft`，生成 `draft-say` 音频并将工程 `voice_profile.id` 记为 `draft-say`。后续反复改稿、调时间轴不传 `--profile` 也会留在免费草稿音色上（注意**不要**为草稿音频写 `locked_sha256`）。
+  2. **定稿出终版**：旁白与画面均确认后，显式运行 `synthesize.py "$PROJECT" --profile final`（或 `--profile my-voice-minimax`）一次性合成终版音色，再运行 `build_timeline.py` 按终版 WAV 实测时长重建时间轴与字幕，最后完成试听与 `final` 渲染。

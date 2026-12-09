@@ -1,4 +1,4 @@
-"""List or resolve this machine's optional voice profiles (Qwen Base or MiniMax).
+"""List or resolve this machine's optional voice profiles (Qwen Base, MiniMax, or macOS say).
 
 This helper validates voice profile configuration and returns synthesis
 conditions. It does not generate speech, change project audio, download models,
@@ -42,6 +42,7 @@ def resolve(path,choice=None):
     data=load_config(path)
     name=choice or data.get('default_profile')
     if name=='candidate':name=data.get('candidate_profile')
+    if name=='draft':name=data.get('draft_profile') or 'draft'
     profiles=data['profiles']
     if name not in profiles:
         matches=[key for key,item in profiles.items() if name in item.get('aliases',[])]
@@ -131,6 +132,24 @@ def resolve(path,choice=None):
             resolved['reference_audio']=str(ref)
         return resolved
 
+    if backend=='macos-say':
+        voice=profile.get('voice') or 'Tingting'
+        if not isinstance(voice,str) or not voice.strip():
+            raise ValueError(f'{name}: voice must be a non-empty string')
+        rate=profile.get('rate',230)
+        if isinstance(rate,bool) or not isinstance(rate,(int,float)) or not math.isfinite(rate) or not 80<=rate<=450:
+            raise ValueError(f'{name}: rate must be a finite number from 80 to 450')
+        sample_rate=profile.get('sample_rate',24000)
+        if isinstance(sample_rate,bool) or not isinstance(sample_rate,int) or not 8000<=sample_rate<=48000:
+            raise ValueError(f'{name}: sample_rate must be an integer from 8000 to 48000')
+        conditions=dict(id=name,backend=backend,voice=voice,rate=rate,sample_rate=sample_rate,
+                        generation=settings,processing=processing,default_seed=profile.get('default_seed',1234))
+        if profile.get('delivery_style'):
+            conditions['delivery_style']=profile['delivery_style']
+        fingerprint=hashlib.sha256(json.dumps(conditions,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+        return dict(**conditions,label=profile.get('label',name),profile_fingerprint=fingerprint,
+                    review_scope=profile.get('review_scope','not recorded'))
+
     raise ValueError(f'{name}: unsupported voice backend: {backend}')
 
 
@@ -150,6 +169,7 @@ def main():
             else:
                 data=load_config(args.config)
                 result=dict(configured=True,default_profile=data.get('default_profile'),
+                            draft_profile=data.get('draft_profile'),
                             candidate_profile=data.get('candidate_profile'),profiles=[
                                 dict(id=name,label=item.get('label',name)) for name,item in data['profiles'].items()])
         else:

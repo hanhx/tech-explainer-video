@@ -1,9 +1,9 @@
 """Generate per-cue narration for project.json with a registered voice profile.
 
-Controller mode (any python3): resolves voice profiles (local Qwen3-TTS Base or
-cloud MiniMax T2A v2), plans cache keys, skips locked or already-present audio,
-then invokes the configured backend. It never downloads models, never overwrites
-a locked file and never edits spoken_text / subtitle.
+Controller mode (any python3): resolves voice profiles (local Qwen3-TTS Base,
+cloud MiniMax T2A v2, or free offline macOS say), plans cache keys, skips locked
+or already-present audio, then invokes the configured backend. It never downloads
+models, never overwrites a locked file and never edits spoken_text / subtitle.
 
   python3 synthesize.py PROJECT_DIR [--profile ID] [--speed RATE] [--only CUE_ID ...] [--dry-run]
 
@@ -59,6 +59,9 @@ def raw_key(profile, text, seed):
         return cache_key(dict(**conditions, text=text, seed=seed))
     if profile['backend'] == 'minimax-t2a-v2':
         conditions = {k: profile[k] for k in ('backend', 'model', 'voice_id', 'generation')}
+        return cache_key(dict(**conditions, text=text, seed=seed))
+    if profile['backend'] == 'macos-say':
+        conditions = {k: profile[k] for k in ('backend', 'voice', 'rate', 'sample_rate', 'generation')}
         return cache_key(dict(**conditions, text=text, seed=seed))
     raise ValueError(f'Unsupported backend for raw_key: {profile["backend"]}')
 
@@ -194,6 +197,35 @@ def load_env_file(path):
     return values
 
 
+def _transcode_to_raw_wav(src_path, out_path, sample_rate, cue):
+    part = src_path.parent / out_path.name
+    subprocess.run(
+        ['ffmpeg', '-y', '-v', 'error', '-i', str(src_path),
+         '-ac', '1', '-ar', str(sample_rate), '-c:a', 'pcm_s16le', str(part)],
+        check=True,
+    )
+    raw_audio_ready(part, cue)
+    part.replace(out_path)
+    with wave.open(str(out_path), 'rb') as audio:
+        dur = audio.getnframes() / audio.getframerate()
+    print(f'  {cue}: {dur:.2f}s', flush=True)
+
+
+def synthesize_macos_say(prof, root, jobs):
+    if not shutil.which('say'):
+        raise ValueError('macOS say command not found')
+    for job in jobs:
+        out = root / job['out']
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=out.parent) as temp:
+            aiff = Path(temp) / 'say.aiff'
+            subprocess.run(
+                ['say', '-v', prof['voice'], '-r', str(prof['rate']), '-o', str(aiff), job['text']],
+                check=True,
+            )
+            _transcode_to_raw_wav(aiff, out, prof['sample_rate'], job['cue'])
+
+
 def synthesize_minimax(prof, root, jobs):
     env_file = load_env_file(prof.get('secrets_file'))
     api_key = (os.environ.get(prof['api_key_env']) or env_file.get(prof['api_key_env'], '')).strip()
@@ -269,20 +301,9 @@ def synthesize_minimax(prof, root, jobs):
         out = root / job['out']
         out.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=out.parent) as temp:
-            temp_dir = Path(temp)
-            src = temp_dir / f'src.{fmt}'
-            part = temp_dir / out.name
+            src = Path(temp) / f'src.{fmt}'
             src.write_bytes(raw_bytes)
-            subprocess.run(
-                ['ffmpeg', '-y', '-v', 'error', '-i', str(src),
-                 '-ac', '1', '-ar', str(sample_rate), '-c:a', 'pcm_s16le', str(part)],
-                check=True,
-            )
-            raw_audio_ready(part, job['cue'])
-            part.replace(out)
-        with wave.open(str(out), 'rb') as audio:
-            dur = audio.getnframes() / audio.getframerate()
-        print(f'  {job["cue"]}: {dur:.2f}s', flush=True)
+            _transcode_to_raw_wav(src, out, sample_rate, job['cue'])
 
 
 def controller(args):
@@ -323,6 +344,9 @@ def controller(args):
                     os.unlink(fh.name)
             elif prof['backend'] == 'minimax-t2a-v2':
                 synthesize_minimax(prof, root, missing)
+                generated += len(missing)
+            elif prof['backend'] == 'macos-say':
+                synthesize_macos_say(prof, root, missing)
                 generated += len(missing)
             else:
                 raise ValueError(f'Unsupported backend: {prof["backend"]}')
